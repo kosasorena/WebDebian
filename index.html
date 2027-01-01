@@ -7,22 +7,47 @@
 <title>Web Debian GUI</title>
 <style>
   html, body { margin:0; background:#12091a; color:#eee6f3; font-family:system-ui, sans-serif; }
-  header { display:flex; justify-content:space-between; gap:12px; padding:10px 14px; border-bottom:3px solid #d70a53; }
+  header { display:flex; justify-content:space-between; gap:12px; padding:10px 14px; }
+  progress { display:block; width:100%; height:6px; accent-color:#d70a53; }
   canvas { display:block; margin:auto; width:min(100%, calc((100vh - 60px) * 4 / 3)); aspect-ratio:4/3; background:#000; }
 </style>
 </head>
 <body>
-<header><strong>Web Debian GUI</strong><span id="status" role="status">起動中…（数分かかることがあるよ）</span></header>
+<header><strong>Web Debian GUI</strong><span id="status" role="status">準備中</span></header>
+<progress id="bar" max="100" value="0"></progress>
 <canvas id="display" width="1024" height="768" tabindex="0"></canvas>
 <script type="module">
 const status = document.getElementById("status");
+const bar = document.getElementById("bar");
 const canvas = document.getElementById("display");
+let percent = 0, label = "準備中", timer;
+
+function show(p, text = label) {
+  percent = p;
+  label = text;
+  bar.value = p;
+  status.textContent = `${label} ${p}%`;
+}
+
+// 画面に何か描かれたかを調べる
+const probe = document.createElement("canvas");
+probe.width = probe.height = 32;
+const pctx = probe.getContext("2d", { willReadFrequently: true });
+function hasPicture() {
+  pctx.clearRect(0, 0, 32, 32);
+  pctx.drawImage(canvas, 0, 0, 32, 32);
+  return pctx.getImageData(0, 0, 32, 32).data.some((v, i) => i % 4 !== 3 && v > 8);
+}
+
 try {
   if (!crossOriginIsolated) throw new Error("ページを再読み込みしてください");
+  show(5, "部品を読み込み中");
   const CheerpX = await import("https://cxrtnc.leaningtech.com/1.2.8/cx.esm.js");
+  show(20, "ディスクを準備中");
   const image = await CheerpX.GitHubDevice.create("debian.ext2");
   const local = await CheerpX.IDBDevice.create("web-debian-gui-BUILD_ID");
   const disk = await CheerpX.OverlayDevice.create(image, local);
+  show(35, "仮想マシンを作成中");
   const cx = await CheerpX.Linux.create({
     mounts: [
       { type: "ext2", path: "/", dev: disk },
@@ -34,10 +59,20 @@ try {
   });
   cx.setKmsCanvas(canvas, 1024, 768);
   cx.setActivateConsole(() => canvas.focus());
-  status.textContent = "Debian を起動しています";
+  show(50, "Debian を起動中");
+  timer = setInterval(() => {
+    if (hasPicture()) {
+      clearInterval(timer);
+      show(100, "起動しました");
+    } else if (percent < 99) {
+      show(percent + 1);
+    }
+  }, 3000);
   const result = await cx.run("/bin/sh", ["/opt/start.sh"], { uid: 0, gid: 0, cwd: "/" });
-  status.textContent = "終了しました（コード " + result.status + "）。F12 のコンソールを確認してください";
+  clearInterval(timer);
+  status.textContent = "終了しました（コード " + result.status + "）";
 } catch (e) {
+  clearInterval(timer);
   status.textContent = "起動できません: " + e.message;
 }
 </script>
