@@ -14,9 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build Debian (i386)
-        run: docker build . --platform=linux/386 --tag gui
-      - name: Make disk image
         run: docker build . --network=host --platform=linux/386 --tag gui
+      - name: Make disk image
+        run: |
+          docker create --platform=linux/386 --name c gui /bin/true
+          fallocate -l 900M debian.ext2
+          mkfs.ext2 -r 0 debian.ext2
+          sudo mount -o loop debian.ext2 /mnt
+          docker export c | sudo tar -x -C /mnt
+          sudo umount /mnt
       - name: Make site
         run: |
           mkdir site
