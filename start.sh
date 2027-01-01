@@ -1,5 +1,8 @@
 #!/bin/sh
 # udev を使わず、入力デバイスを直接指定して X を起動する
+
+echo "start.sh 開始"
+set -x
 mkdir -p /tmp/.X11-unix
 chmod 1777 /tmp /tmp/.X11-unix
 
