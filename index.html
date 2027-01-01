@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script src="serviceWorker.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Debian GUI</title>
+<style>
+  html, body { margin:0; background:#12091a; color:#eee6f3; font-family:system-ui, sans-serif; }
+  header { display:flex; justify-content:space-between; gap:12px; padding:10px 14px; border-bottom:3px solid #d70a53; }
+  canvas { display:block; margin:auto; width:min(100%, calc((100vh - 60px) * 4 / 3)); aspect-ratio:4/3; background:#000; }
+</style>
+</head>
+<body>
+<header><strong>Web Debian GUI</strong><span id="status" role="status">起動中…（数分かかることがあるよ）</span></header>
+<canvas id="display" width="1024" height="768" tabindex="0"></canvas>
+<script type="module">
+const status = document.getElementById("status");
+const canvas = document.getElementById("display");
+try {
+  if (!crossOriginIsolated) throw new Error("ページを再読み込みしてください");
+  const CheerpX = await import("https://cxrtnc.leaningtech.com/1.2.8/cx.esm.js");
+  const image = await CheerpX.GitHubDevice.create("debian.ext2");
+  const local = await CheerpX.IDBDevice.create("web-debian-gui-BUILD_ID");
+  const disk = await CheerpX.OverlayDevice.create(image, local);
+  const cx = await CheerpX.Linux.create({
+    mounts: [
+      { type: "ext2", path: "/", dev: disk },
+      { type: "devs", path: "/dev" },
+      { type: "devpts", path: "/dev/pts" },
+      { type: "proc", path: "/proc" },
+      { type: "sys", path: "/sys" }
+    ]
+  });
+  cx.setKmsCanvas(canvas, 1024, 768);
+  cx.setActivateConsole(() => canvas.focus());
+  status.textContent = "Debian を起動しています";
+  const result = await cx.run("/bin/sh", ["/opt/start.sh"], { uid: 0, gid: 0, cwd: "/" });
+  status.textContent = "終了しました（コード " + result.status + "）。F12 のコンソールを確認してください";
+} catch (e) {
+  status.textContent = "起動できません: " + e.message;
+}
+</script>
+</body>
+</html>

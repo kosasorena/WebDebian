@@ -1,0 +1,37 @@
+name: Deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Debian (i386)
+        run: docker build . --platform=linux/386 --tag gui
+      - name: Make disk image
+        run: |
+          docker create --platform=linux/386 --name c gui /bin/true
+          fallocate -l 900M debian.ext2
+          mkfs.ext2 -r 0 debian.ext2
+          sudo mount -o loop debian.ext2 /mnt
+          docker export c | sudo tar -x -C /mnt
+          sudo umount /mnt
+      - name: Make site
+        run: |
+          mkdir site
+          cp index.html serviceWorker.js LICENSE-serviceWorker.txt site/
+          sed -i "s/BUILD_ID/${{ github.run_id }}/" site/index.html
+          split debian.ext2 site/debian.ext2.c -a 6 -b 128k -x --additional-suffix=.txt
+          stat -c%s debian.ext2 > site/debian.ext2.meta
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v4
